@@ -34,6 +34,7 @@ export async function middleware(request: NextRequest) {
     request.nextUrl.pathname.startsWith("/app") ||
     request.nextUrl.pathname.startsWith("/pos") ||
     request.nextUrl.pathname.startsWith("/shifts") ||
+    request.nextUrl.pathname.startsWith("/receipt") ||
     request.nextUrl.pathname.startsWith("/admin") ||
     request.nextUrl.pathname.startsWith("/onboarding");
 
@@ -55,5 +56,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app/:path*", "/pos/:path*", "/shifts/:path*", "/admin/:path*", "/onboarding/:path*", "/login", "/signup"],
+  matcher: ["/app/:path*", "/pos/:path*", "/shifts/:path*", "/receipt/:path*", "/admin/:path*", "/onboarding/:path*", "/login", "/signup"],
 };

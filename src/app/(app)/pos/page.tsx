@@ -13,12 +13,15 @@ const saleSchema = z.object({
   items: z.string(),
   payments: z.string(),
   idempotencyKey: z.string().min(1).max(100),
+  customerId: z.string().uuid().optional(),
+  customerName: z.string().trim().max(120).optional(),
+  customerPhone: z.string().trim().max(30).optional(),
 });
 
 export default async function PosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; complete?: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
   await connection();
   if (!publicEnv.NEXT_PUBLIC_SUPABASE_URL || !publicEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
@@ -27,12 +30,13 @@ export default async function PosPage({
   const supabase = await createSupabaseServerClient();
   const { user, membership } = await requireMembership();
 
-  const [{ data: branches }, { data: products }, { data: units }, { data: shift }, { data: prices }] = await Promise.all([
+  const [{ data: branches }, { data: products }, { data: units }, { data: shift }, { data: prices }, { data: customers }] = await Promise.all([
     supabase.from("branches").select("id,name").eq("business_id", membership.business_id).eq("active", true).order("name"),
     supabase.from("products").select("id,name,sku").eq("business_id", membership.business_id).eq("active", true).order("name"),
     supabase.from("product_units").select("id,product_id,name,code,conversion_factor").eq("business_id", membership.business_id).eq("active", true),
     supabase.from("cashier_shifts").select("id,branch_id").eq("cashier_id", user.id).eq("status", "open").maybeSingle(),
-    supabase.from("price_history").select("product_id,unit_id,selling_price,effective_from").eq("business_id", membership.business_id).order("effective_from", { ascending: false }).limit(500),
+    supabase.from("price_history").select("product_id,unit_id,selling_price,purchase_cost,effective_from").eq("business_id", membership.business_id).order("effective_from", { ascending: false }).limit(500),
+    supabase.from("customers").select("id,name,phone,credit_limit").eq("business_id", membership.business_id).eq("active", true).order("name").limit(1000),
   ]);
 
   async function postSale(formData: FormData) {
@@ -44,6 +48,9 @@ export default async function PosPage({
       items: formData.get("items"),
       payments: formData.get("payments"),
       idempotencyKey: formData.get("idempotencyKey"),
+      customerId: formData.get("customerId") || undefined,
+      customerName: formData.get("customerName") || undefined,
+      customerPhone: formData.get("customerPhone") || undefined,
     });
     if (!parsed.success) redirect("/pos?error=validation");
     const items = z.array(z.object({
@@ -62,7 +69,7 @@ export default async function PosPage({
     })).safeParse(JSON.parse(parsed.data.payments));
     if (!items.success || !payments.success) redirect("/pos?error=validation");
     const server = await createSupabaseServerClient();
-    const { error } = await server.rpc("post_sale", {
+    const { data: saleId, error } = await server.rpc("post_customer_sale", {
       p_business_id: membership!.business_id,
       p_branch_id: parsed.data.branchId,
       p_terminal_id: parsed.data.terminalId ?? null,
@@ -70,30 +77,39 @@ export default async function PosPage({
       p_items: items.data,
       p_payments: payments.data,
       p_idempotency_key: parsed.data.idempotencyKey,
+      p_customer_id: parsed.data.customerId ?? null,
+      p_customer_name: parsed.data.customerName || null,
+      p_customer_phone: parsed.data.customerPhone || null,
     });
-    if (error) redirect("/pos?error=sale");
-    redirect("/pos?complete=1");
+    if (error || !saleId) {
+      const message = error?.message ?? "";
+      redirect(`/pos?error=${message.includes("Credit limit") ? "credit" : message.includes("khata") ? "khata" : "sale"}`);
+    }
+    redirect(`/receipt/${saleId}?new=1`);
   }
 
-  const branchId = branches?.[0]?.id ?? shift?.branch_id ?? "";
+  const branchId = shift?.branch_id ?? branches?.[0]?.id ?? "";
   const productsWithPrices = (products ?? []).map((product) => ({
     ...product,
     selling_price: String(prices?.find((price) => price.product_id === product.id)?.selling_price ?? "0"),
+    cost_price: String(prices?.find((price) => price.product_id === product.id)?.purchase_cost ?? "0"),
   }));
   const params = await searchParams;
   return (
     <div>
-      {params.complete ? (
-        <p className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-success" role="status">Sale completed.</p>
-      ) : null}
       {params.error ? (
         <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-error" role="alert">
-          {params.error === "validation" ? "The sale details were invalid. Check the cart and try again." : "The sale could not be saved. Check stock and your shift, then try again."}
+          {{
+            validation: "The sale details were invalid. Check the cart and try again.",
+            credit: "This sale would take the customer over their khata credit limit. Take cash or raise their limit in Admin → Customers.",
+            khata: "Choose a saved customer before selling on khata (credit).",
+          }[params.error] ?? "The sale could not be saved. Check stock and your shift, then try again."}
         </p>
       ) : null}
       {branchId ? (
         <PosCheckout
           products={productsWithPrices}
+          customers={(customers ?? []).map((customer) => ({ ...customer, credit_limit: String(customer.credit_limit) }))}
           units={(units ?? []).map((unit) => ({ ...unit, conversion_factor: String(unit.conversion_factor) }))}
           branchId={branchId}
           terminalId={null}

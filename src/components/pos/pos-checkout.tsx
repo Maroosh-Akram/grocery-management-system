@@ -18,10 +18,23 @@ type Product = {
   name: string;
   sku: string;
   selling_price: string;
+  cost_price: string;
 };
+
+const PAYMENT_METHODS = [
+  { code: "cash", label: "Cash" },
+  { code: "card", label: "Card" },
+  { code: "jazzcash", label: "JazzCash" },
+  { code: "easypaisa", label: "Easypaisa" },
+  { code: "bank", label: "Bank" },
+  { code: "khata", label: "Khata" },
+];
+
+type Customer = { id: string; name: string; phone: string | null; credit_limit: string };
 
 export default function PosCheckout({
   products,
+  customers,
   units,
   branchId,
   terminalId,
@@ -30,6 +43,7 @@ export default function PosCheckout({
   postSale,
 }: {
   products: Product[];
+  customers: Customer[];
   units: ProductUnit[];
   branchId: string;
   terminalId: string | null;
@@ -41,6 +55,27 @@ export default function PosCheckout({
   const [cart, setCart] = useState<Record<string, { quantity: number; unitId: string }>>({});
   const [cashPaid, setCashPaid] = useState("");
   const [queuedMessage, setQueuedMessage] = useState(false);
+  const [method, setMethod] = useState("cash");
+  const [reference, setReference] = useState("");
+  const [customerId, setCustomerId] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const selectedCustomer = customers.find((customer) => customer.id === customerId);
+
+  function chooseCustomer(id: string) {
+    setCustomerId(id);
+    if (!id && method === "khata") setMethod("cash");
+  }
+
+  function resetSale() {
+    setCart({});
+    setCashPaid("");
+    setReference("");
+    setCustomerId("");
+    setCustomerName("");
+    setCustomerPhone("");
+    setMethod("cash");
+  }
 
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -60,7 +95,8 @@ export default function PosCheckout({
     const product = line.product;
     return sum + line.quantity * Number(product?.selling_price ?? "0");
   }, 0);
-  const paid = Number(cashPaid) || 0;
+  // Blank cash means the customer paid the exact amount; non-cash is always exact.
+  const paid = method === "cash" && cashPaid.trim() !== "" ? Number(cashPaid) || 0 : total;
   const change = Math.max(paid - total, 0);
 
   function addProduct(productId: string) {
@@ -106,10 +142,18 @@ export default function PosCheckout({
       unit_price: line.product?.selling_price ?? "0",
       discount: "0",
       tax: "0",
-      cost_basis: "0",
+      cost_basis: line.product?.cost_price ?? "0",
     }));
+    const payments = [{
+      method_code: method,
+      amount: String(paid),
+      reference: method !== "cash" && reference.trim() ? reference.trim() : null,
+    }];
     formData.set("items", JSON.stringify(items));
-    formData.set("payments", JSON.stringify([{ method_code: "cash", amount: cashPaid, reference: null }]));
+    formData.set("payments", JSON.stringify(payments));
+    formData.set("customerId", customerId);
+    formData.set("customerName", customerId ? "" : customerName.trim());
+    formData.set("customerPhone", customerId ? "" : customerPhone.trim());
     formData.set("branchId", branchId);
     formData.set("terminalId", terminalId ?? "");
     formData.set("shiftId", shiftId ?? "");
@@ -125,13 +169,15 @@ export default function PosCheckout({
           terminalId,
           shiftId,
           items,
-          payments: [{ method_code: "cash", amount: cashPaid, reference: null }],
+          payments,
+          customerId: customerId || null,
+          customerName: customerId ? null : customerName.trim() || null,
+          customerPhone: customerId ? null : customerPhone.trim() || null,
         },
         attemptCount: 0,
         status: "pending",
       });
-      setCart({});
-      setCashPaid("");
+      resetSale();
       setQueuedMessage(true);
       window.dispatchEvent(new Event("grocery-pos-operation-queued"));
       return;
@@ -185,6 +231,23 @@ export default function PosCheckout({
       </section>
       <aside className="surface h-fit p-4">
         <h2 className="text-lg font-bold">Cart</h2>
+        <div className="mt-3 rounded-lg border border-border p-3">
+          <label className="block text-sm font-medium" htmlFor="pos-customer">Customer</label>
+          <select className="mt-1 min-h-11 w-full rounded-lg border border-border px-3" id="pos-customer" value={customerId} onChange={(event) => chooseCustomer(event.target.value)}>
+            <option value="">Walk-in customer</option>
+            {customers.map((customer) => (
+              <option key={customer.id} value={customer.id}>{customer.name}{customer.phone ? ` · ${customer.phone}` : ""}</option>
+            ))}
+          </select>
+          {selectedCustomer ? (
+            <p className="mt-2 text-xs text-muted">Khata limit {formatPKR(selectedCustomer.credit_limit)}</p>
+          ) : (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <input className="min-h-10 rounded-lg border border-border px-3 text-sm" aria-label="Customer name" placeholder="Name (optional)" value={customerName} onChange={(event) => setCustomerName(event.target.value)} maxLength={120} />
+              <input className="min-h-10 rounded-lg border border-border px-3 text-sm" aria-label="Customer phone" placeholder="Phone (optional)" inputMode="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} maxLength={30} />
+            </div>
+          )}
+        </div>
         {queuedMessage ? (
           <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm" role="status">
             You&apos;re offline. The sale was saved on this device and will sync when you&apos;re back online.
@@ -209,20 +272,48 @@ export default function PosCheckout({
         </div>
         <div className="mt-4 border-t border-border pt-4">
           <div className="flex justify-between text-lg font-bold"><span>Total</span><span>{formatPKR(total)}</span></div>
-          <div className="mt-4 flex items-end gap-2">
-            <label className="flex-1 text-sm font-medium" htmlFor="cash-paid">
-              Cash received
-              <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="cash-paid" name="cashPaid" inputMode="decimal" placeholder="0" value={cashPaid} onChange={(event) => setCashPaid(event.target.value)} />
-            </label>
-            <button className="button-secondary" type="button" disabled={!total} onClick={() => setCashPaid(String(total))}>Exact</button>
+          <p className="mt-4 text-sm font-medium">Payment</p>
+          <div className="mt-2 grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Payment method">
+            {PAYMENT_METHODS.map((option) => (
+              <button
+                key={option.code}
+                type="button"
+                role="radio"
+                aria-checked={method === option.code}
+                onClick={() => setMethod(option.code)}
+                disabled={option.code === "khata" && !customerId}
+                title={option.code === "khata" && !customerId ? "Choose a saved customer to sell on khata" : undefined}
+                className={`min-h-10 rounded-lg border px-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40 ${method === option.code ? "border-brand bg-brand text-white" : "border-border hover:bg-app"}`}
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
-          <div className="mt-2 flex justify-between text-sm"><span className="text-muted">Change</span><span className="font-medium">{formatPKR(change)}</span></div>
+          {method === "khata" && selectedCustomer ? (
+            <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm">
+              {formatPKR(total)} will be added to {selectedCustomer.name}&apos;s khata.
+            </p>
+          ) : method === "cash" ? (
+            <>
+              <label className="mt-3 block text-sm font-medium" htmlFor="cash-paid">Cash received</label>
+              <input className="mt-1 min-h-11 w-full rounded-lg border border-border px-3" id="cash-paid" inputMode="decimal" placeholder={total ? `${total} (exact)` : "0"} value={cashPaid} onChange={(event) => setCashPaid(event.target.value)} />
+              <div className="mt-2 flex justify-between text-sm"><span className="text-muted">Change to return</span><span className="text-base font-bold">{formatPKR(change)}</span></div>
+            </>
+          ) : (
+            <>
+              <label className="mt-3 block text-sm font-medium" htmlFor="pay-ref">Transaction ID <span className="font-normal text-muted">(optional)</span></label>
+              <input className="mt-1 min-h-11 w-full rounded-lg border border-border px-3" id="pay-ref" value={reference} onChange={(event) => setReference(event.target.value)} />
+            </>
+          )}
+          {cartLines.length && paid < total ? (
+            <p className="mt-2 text-sm text-error">Cash received is less than the total.</p>
+          ) : null}
           {!shiftId ? <p className="mt-3 text-sm text-warning">No open shift. <a className="underline" href="/shifts">Open a shift</a> so cash is tracked.</p> : null}
           <form action={submitSale}>
-            <SubmitButton className="button-primary mt-4 w-full" pendingText="Completing sale…" disabled={!cartLines.length || paid < total}>Complete sale</SubmitButton>
+            <SubmitButton className="button-primary mt-4 w-full" pendingText="Completing sale…" disabled={!cartLines.length || paid < total}>{cartLines.length ? `Complete sale · ${formatPKR(total)}` : "Add items to start a sale"}</SubmitButton>
           </form>
           {cartLines.length ? (
-            <button className="mt-2 w-full text-sm text-muted underline" type="button" onClick={() => { setCart({}); setCashPaid(""); }}>Clear cart</button>
+            <button className="mt-2 w-full text-sm text-muted underline" type="button" onClick={resetSale}>Clear cart</button>
           ) : null}
         </div>
       </aside>

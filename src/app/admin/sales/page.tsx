@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -13,7 +14,7 @@ export default async function AdminSalesPage() {
   const { membership } = await requireMembership();
   const { data: sales } = await supabase
     .from("sales")
-    .select("id,invoice_number,status,grand_total,paid_total,change_total,created_at")
+    .select("id,invoice_number,status,grand_total,paid_total,change_total,created_at,customer_name")
     .eq("business_id", membership.business_id)
     .order("created_at", { ascending: false })
     .limit(100);
@@ -26,11 +27,11 @@ export default async function AdminSalesPage() {
           {sales.map((sale) => (
             <li className="rounded-lg border border-border p-3" key={sale.id}>
               <div className="flex flex-wrap justify-between gap-2">
-                <p className="font-bold">{sale.invoice_number}</p>
+                <Link className="font-bold text-brand hover:underline" href={`/receipt/${sale.id}`}>{sale.invoice_number}</Link>
                 <p className="font-bold">{formatPKR(sale.grand_total)}</p>
               </div>
               <p className="mt-1 text-sm text-muted">
-                {sale.status} · Paid {formatPKR(sale.paid_total)} · Change {formatPKR(sale.change_total)}
+                {sale.customer_name ? `${sale.customer_name} · ` : ""}{new Date(sale.created_at).toLocaleString("en-PK", { timeZone: "Asia/Karachi", dateStyle: "medium", timeStyle: "short" })} · {sale.status} · Paid {formatPKR(sale.paid_total)} · Change {formatPKR(sale.change_total)}
               </p>
             </li>
           ))}

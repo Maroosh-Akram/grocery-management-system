@@ -75,7 +75,7 @@ export default async function AppDashboardPage() {
             <tbody>
               {sales.slice(0, 15).map((sale) => (
                 <tr className="border-t border-border" key={sale.id}>
-                  <td className="py-2 font-medium">{sale.invoice_number}</td>
+                  <td className="py-2 font-medium"><Link className="text-brand hover:underline" href={`/receipt/${sale.id}`}>{sale.invoice_number}</Link></td>
                   <td>{time(sale.created_at)}</td>
                   <td className="capitalize">{sale.status}</td>
                   <td className="text-right">{formatPKR(sale.grand_total)}</td>

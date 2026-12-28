@@ -7,6 +7,9 @@ const syncSchema = z.object({
   businessId: z.string().uuid(),
   branchId: z.string().uuid(),
   terminalId: z.string().uuid().nullable(),
+  customerId: z.string().uuid().nullable().optional(),
+  customerName: z.string().max(120).nullable().optional(),
+  customerPhone: z.string().max(30).nullable().optional(),
   shiftId: z.string().uuid().nullable(),
   items: z.array(z.object({
     product_id: z.string().uuid(),
@@ -53,7 +56,7 @@ export async function POST(request: NextRequest) {
     p_status: "processing",
   });
 
-  const result = await supabase.rpc("post_sale", {
+  const result = await supabase.rpc("post_customer_sale", {
     p_business_id: parsed.data.businessId,
     p_branch_id: parsed.data.branchId,
     p_terminal_id: parsed.data.terminalId,
@@ -61,6 +64,9 @@ export async function POST(request: NextRequest) {
     p_items: parsed.data.items,
     p_payments: parsed.data.payments,
     p_idempotency_key: parsed.data.operationId,
+    p_customer_id: parsed.data.customerId ?? null,
+    p_customer_name: parsed.data.customerName ?? null,
+    p_customer_phone: parsed.data.customerPhone ?? null,
   });
   if (result.error) {
     await supabase.rpc("complete_offline_operation", {
