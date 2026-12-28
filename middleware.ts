@@ -26,11 +26,14 @@ export async function middleware(request: NextRequest) {
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims verifies the JWT locally (and refreshes an expired session),
+  // avoiding a network call to Supabase Auth on every navigation.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ? data.claims : null;
   const protectedPath =
     request.nextUrl.pathname.startsWith("/app") ||
+    request.nextUrl.pathname.startsWith("/pos") ||
+    request.nextUrl.pathname.startsWith("/shifts") ||
     request.nextUrl.pathname.startsWith("/admin") ||
     request.nextUrl.pathname.startsWith("/onboarding");
 
@@ -41,7 +44,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (user && request.nextUrl.pathname === "/login") {
+  if (user && (request.nextUrl.pathname === "/login" || request.nextUrl.pathname === "/signup")) {
     const url = request.nextUrl.clone();
     url.pathname = "/app";
     url.search = "";
@@ -52,5 +55,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app/:path*", "/admin/:path*", "/onboarding/:path*", "/login"],
+  matcher: ["/app/:path*", "/pos/:path*", "/shifts/:path*", "/admin/:path*", "/onboarding/:path*", "/login", "/signup"],
 };

@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import SubmitButton from "@/components/ui/submit-button";
 
 const settingsSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -10,18 +12,14 @@ const settingsSchema = z.object({
   locale: z.enum(["en", "ur"]),
 });
 
-export default async function AdminSettingsPage() {
+export default async function AdminSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; saved?: string }>;
+}) {
   await connection();
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
   const { data: business } = await supabase
     .from("businesses")
     .select("name,phone,address,locale")
@@ -46,13 +44,19 @@ export default async function AdminSettingsPage() {
       p_locale: parsed.data.locale,
     });
     if (error) redirect("/admin/settings?error=permission");
-    redirect("/admin/settings");
+    redirect("/admin/settings?saved=1");
   }
 
+  const params = await searchParams;
   return (
     <section className="surface min-h-72 p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Settings</p>
-      <h2 className="mt-2 text-2xl font-bold">Business settings</h2>
+      <h2 className="text-2xl font-bold">Business settings</h2>
+      {params.saved ? <p className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-success" role="status">Settings saved.</p> : null}
+      {params.error ? (
+        <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-error" role="alert">
+          {params.error === "validation" ? "Business name must be 2–120 characters." : "You don't have permission to change these settings."}
+        </p>
+      ) : null}
       <form action={updateSettings} className="mt-5 max-w-xl">
         <label className="block text-sm font-medium" htmlFor="name">Business name</label>
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="name" name="name" defaultValue={business?.name ?? ""} required />
@@ -65,7 +69,7 @@ export default async function AdminSettingsPage() {
           <option value="en">English</option>
           <option value="ur">Urdu / اردو</option>
         </select>
-        <button className="button-primary mt-6" type="submit">Save settings</button>
+        <SubmitButton className="button-primary mt-6" pendingText="Saving…">Save settings</SubmitButton>
       </form>
     </section>
   );

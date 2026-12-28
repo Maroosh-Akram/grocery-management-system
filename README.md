@@ -1,21 +1,15 @@
 # Pakistan Grocery and Supermarket Management System
 
-This project is being built phase-by-phase from
-`antigravity_grocery_system_blueprint.md` (the source blueprint).
-
-## Phase 0
-
-The current foundation is a Next.js App Router, TypeScript and Tailwind CSS
-application with a responsive shell, reusable color tokens, loading/error
-states, environment validation and Supabase browser/server helpers.
-
-No business workflow or authentication is implemented in this phase.
+Point of sale, inventory, khata (customer credit), suppliers, purchases,
+returns, branch transfers, promotions and owner reports for grocery stores
+in Pakistan. Built with Next.js, Supabase and Tailwind CSS. The POS keeps
+working offline and syncs queued sales when the connection returns.
 
 ## Requirements
 
 - Node.js 20 or newer
 - npm
-- Optional: Supabase project credentials for later phases
+- A Supabase project (apply `supabase/migrations` in filename order)
 
 ## Local setup
 
@@ -59,4 +53,3 @@ npm test
 - `.env.example` contains variable names only.
 - Public `NEXT_PUBLIC_*` values are browser-safe.
 - Never place a Supabase service-role key in browser code or this repository.
-- Supabase credentials are only required when a feature invokes Supabase.

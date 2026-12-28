@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import { formatPKR } from "@/lib/formatting/currency";
+import SubmitButton from "@/components/ui/submit-button";
 
 export default async function ReturnsPage() {
   await connection();
@@ -10,15 +13,7 @@ export default async function ReturnsPage() {
     return <section className="surface p-6">Supabase credentials are missing</section>;
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
   const { data: returns } = await supabase
     .from("sale_returns")
     .select("id,status,restock,reason,refund_total,original_sale_id,created_at")
@@ -58,8 +53,7 @@ export default async function ReturnsPage() {
 
   return (
     <section className="surface p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Sales &amp; Returns</p>
-      <h2 className="mt-2 text-2xl font-bold">Approved sale return</h2>
+      <h2 className="text-2xl font-bold">Returns</h2>
       <form action={postReturn} className="mt-5 max-w-xl">
         <label className="block text-sm font-medium" htmlFor="saleId">Original sale UUID</label>
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="saleId" name="saleId" required />
@@ -76,7 +70,7 @@ export default async function ReturnsPage() {
         </select>
         <label className="mt-4 block text-sm font-medium" htmlFor="reason">Reason</label>
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="reason" name="reason" required />
-        <button className="button-primary mt-6" type="submit">Post return</button>
+        <SubmitButton className="button-primary mt-6" pendingText="Saving…">Post return</SubmitButton>
       </form>
       <div className="mt-6">
         <h3 className="font-bold">Recent returns</h3>
@@ -84,7 +78,7 @@ export default async function ReturnsPage() {
           <ul className="mt-3 grid gap-2">
             {returns.map((saleReturn) => (
               <li className="rounded-lg border border-border p-3" key={saleReturn.id}>
-                <p className="font-medium">{saleReturn.status} · PKR {saleReturn.refund_total}</p>
+                <p className="font-medium">{saleReturn.status} · {formatPKR(saleReturn.refund_total)}</p>
                 <p className="text-sm text-muted">{saleReturn.restock ? "Restocked" : "Damaged / not restocked"} · {saleReturn.reason}</p>
               </li>
             ))}

@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import SubmitButton from "@/components/ui/submit-button";
 
 const movementSchema = z.object({
   branchId: z.string().uuid(),
@@ -24,15 +26,7 @@ export default async function AdminInventoryPage() {
     );
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
 
   const [{ data: branches }, { data: products }, { data: balances }] = await Promise.all([
     supabase.from("branches").select("id,name").eq("business_id", membership.business_id).eq("active", true).order("name"),
@@ -87,8 +81,7 @@ export default async function AdminInventoryPage() {
 
   return (
     <section className="surface min-h-72 p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Inventory</p>
-      <h2 className="mt-2 text-2xl font-bold">Stock movements</h2>
+      <h2 className="text-2xl font-bold">Stock movements</h2>
       <div className="mt-5 grid gap-6 lg:grid-cols-2">
         <form action={postMovement} className="rounded-lg border border-border p-4">
           <h3 className="font-bold">Post stock movement</h3>
@@ -122,7 +115,7 @@ export default async function AdminInventoryPage() {
           <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="reason" name="reason" required />
           <label className="mt-4 block text-sm font-medium" htmlFor="idempotencyKey">Idempotency key (optional)</label>
           <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="idempotencyKey" name="idempotencyKey" />
-          <button className="button-primary mt-4" type="submit">Post movement</button>
+          <SubmitButton className="button-primary mt-4" pendingText="Saving…">Post movement</SubmitButton>
         </form>
         <div>
           <h3 className="font-bold">Branch balances</h3>

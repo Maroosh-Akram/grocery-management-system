@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import SubmitButton from "@/components/ui/submit-button";
 
 const branchSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -13,15 +15,7 @@ const branchSchema = z.object({
 export default async function AdminBranchesPage() {
   await connection();
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
 
   const { data: branches } = await supabase
     .from("branches")
@@ -53,8 +47,7 @@ export default async function AdminBranchesPage() {
 
   return (
     <section className="surface min-h-72 p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Branches</p>
-      <h2 className="mt-2 text-2xl font-bold">Branch directory</h2>
+      <h2 className="text-2xl font-bold">Branch directory</h2>
       <div className="mt-5 grid gap-6 lg:grid-cols-2">
         <form action={createBranch} className="rounded-lg border border-border p-4">
           <h3 className="font-bold">Add branch</h3>
@@ -66,7 +59,7 @@ export default async function AdminBranchesPage() {
           <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="phone" name="phone" />
           <label className="mt-4 block text-sm font-medium" htmlFor="address">Address</label>
           <textarea className="mt-2 min-h-20 w-full rounded-lg border border-border px-3 py-2" id="address" name="address" />
-          <button className="button-primary mt-4" type="submit">Create branch</button>
+          <SubmitButton className="button-primary mt-4" pendingText="Creating…">Create branch</SubmitButton>
         </form>
         <div>
           <h3 className="font-bold">Existing branches</h3>

@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import { formatPKR } from "@/lib/formatting/currency";
+import SubmitButton from "@/components/ui/submit-button";
 
 export default async function ShiftsPage({
   searchParams,
@@ -14,15 +17,7 @@ export default async function ShiftsPage({
     return <section className="surface p-6">Supabase credentials are missing</section>;
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { user, membership } = await requireMembership();
   const [{ data: branches }, { data: activeShift }] = await Promise.all([
     supabase.from("branches").select("id,name").eq("business_id", membership.business_id).eq("active", true).order("name"),
     supabase.from("cashier_shifts").select("id,branch_id,opening_cash,opened_at").eq("cashier_id", user.id).eq("status", "open").maybeSingle(),
@@ -71,34 +66,33 @@ export default async function ShiftsPage({
   const params = await searchParams;
   return (
     <section className="surface p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Cashier shift</p>
-      <h2 className="mt-2 text-2xl font-bold">Open or close shift</h2>
+      <h2 className="text-2xl font-bold">{activeShift ? "Close shift" : "Open shift"}</h2>
       {params.error ? (
-        <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-error" role="alert">The shift action could not be completed.</p>
+        <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-error" role="alert">{params.error === "validation" ? "Check the amounts. Closing notes need at least 3 characters." : "The shift could not be updated. You may already have a shift open."}</p>
       ) : null}
       {activeShift ? (
         <form action={closeShift} className="mt-5 max-w-xl">
           <input type="hidden" name="shiftId" value={activeShift.id} />
           <p className="rounded-lg border border-border p-3">
-            Shift open since {new Date(activeShift.opened_at).toLocaleString("en-PK", { timeZone: "Asia/Karachi" })}
-            · Opening cash PKR {activeShift.opening_cash}
+            Open since {new Date(activeShift.opened_at).toLocaleString("en-PK", { timeZone: "Asia/Karachi" })}
+            · Opening cash {formatPKR(activeShift.opening_cash)}
           </p>
-          <label className="mt-4 block text-sm font-medium" htmlFor="countedCash">Counted cash</label>
-          <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="countedCash" name="countedCash" inputMode="decimal" defaultValue="0" required />
-          <label className="mt-4 block text-sm font-medium" htmlFor="reason">Close reason</label>
-          <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="reason" name="reason" required />
-          <button className="button-primary mt-6" type="submit">Close shift</button>
+          <label className="mt-4 block text-sm font-medium" htmlFor="countedCash">Cash in drawer</label>
+          <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="countedCash" name="countedCash" inputMode="decimal" placeholder="0" required />
+          <label className="mt-4 block text-sm font-medium" htmlFor="reason">Closing note</label>
+          <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="reason" name="reason" placeholder="e.g. End of day" required minLength={3} />
+          <SubmitButton className="button-primary mt-6" pendingText="Saving…">Close shift</SubmitButton>
         </form>
       ) : (
         <form action={openShift} className="mt-5 max-w-xl">
           <label className="block text-sm font-medium" htmlFor="branchId">Branch</label>
           <select className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="branchId" name="branchId" required>
-            <option value="">Select branch</option>
+            {(branches?.length ?? 0) > 1 ? <option value="">Select branch</option> : null}
             {branches?.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
           </select>
           <label className="mt-4 block text-sm font-medium" htmlFor="openingCash">Opening cash</label>
-          <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="openingCash" name="openingCash" inputMode="decimal" defaultValue="0" required />
-          <button className="button-primary mt-6" type="submit">Open shift</button>
+          <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="openingCash" name="openingCash" inputMode="decimal" placeholder="0" required />
+          <SubmitButton className="button-primary mt-6" pendingText="Saving…">Open shift</SubmitButton>
         </form>
       )}
     </section>

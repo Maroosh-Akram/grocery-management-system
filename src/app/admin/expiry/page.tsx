@@ -1,7 +1,7 @@
 import { connection } from "next/server";
-import { redirect } from "next/navigation";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
 
 type ExpiryBatch = {
   batch_id: string;
@@ -17,15 +17,7 @@ export default async function ExpiryPage() {
     return <section className="surface p-6">Supabase credentials are missing</section>;
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
   const { data: batches } = await supabase.rpc("expiry_report", {
     p_business_id: membership.business_id,
     p_branch_id: null,
@@ -33,8 +25,7 @@ export default async function ExpiryPage() {
 
   return (
     <section className="surface p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Expiry</p>
-      <h2 className="mt-2 text-2xl font-bold">Batch expiry report</h2>
+      <h2 className="text-2xl font-bold">Batch expiry report</h2>
       {batches?.length ? (
         <ul className="mt-5 grid gap-2">
           {(batches as ExpiryBatch[]).map((batch) => (

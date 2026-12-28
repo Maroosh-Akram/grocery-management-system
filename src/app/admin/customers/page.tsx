@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import { formatPKR } from "@/lib/formatting/currency";
+import SubmitButton from "@/components/ui/submit-button";
 
 export default async function CustomersPage() {
   await connection();
@@ -10,15 +13,7 @@ export default async function CustomersPage() {
     return <section className="surface p-6">Supabase credentials are missing</section>;
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
   const { data: customers } = await supabase
     .from("customers")
     .select("id,name,phone,address,credit_limit,active")
@@ -86,8 +81,7 @@ export default async function CustomersPage() {
 
   return (
     <section className="surface p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Customers &amp; Khata</p>
-      <h2 className="mt-2 text-2xl font-bold">Customer accounts</h2>
+      <h2 className="text-2xl font-bold">Customer accounts</h2>
       <div className="mt-5 grid gap-6 lg:grid-cols-2">
         <form action={createCustomer} className="rounded-lg border border-border p-4">
           <h3 className="font-bold">Create customer</h3>
@@ -99,7 +93,7 @@ export default async function CustomersPage() {
           <textarea className="mt-2 min-h-20 w-full rounded-lg border border-border px-3 py-2" id="address" name="address" />
           <label className="mt-4 block text-sm font-medium" htmlFor="creditLimit">Credit limit</label>
           <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="creditLimit" name="creditLimit" defaultValue="0" required />
-          <button className="button-primary mt-4" type="submit">Create customer</button>
+          <SubmitButton className="button-primary mt-4" pendingText="Creating…">Create customer</SubmitButton>
         </form>
         <form action={postPayment} className="rounded-lg border border-border p-4">
           <h3 className="font-bold">Record customer payment</h3>
@@ -112,7 +106,7 @@ export default async function CustomersPage() {
           <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="amount" name="amount" inputMode="decimal" required />
           <label className="mt-4 block text-sm font-medium" htmlFor="reason">Reason</label>
           <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="reason" name="reason" required />
-          <button className="button-primary mt-4" type="submit">Record payment</button>
+          <SubmitButton className="button-primary mt-4" pendingText="Saving…">Record payment</SubmitButton>
         </form>
       </div>
       <div className="mt-6">
@@ -122,7 +116,7 @@ export default async function CustomersPage() {
             {customers.map((customer) => (
               <li className="rounded-lg border border-border p-3" key={customer.id}>
                 <p className="font-medium">{customer.name}</p>
-                <p className="text-sm text-muted">{customer.phone || "No phone"} · Credit limit PKR {customer.credit_limit}</p>
+                <p className="text-sm text-muted">{customer.phone || "No phone"} · Credit limit {formatPKR(customer.credit_limit)}</p>
               </li>
             ))}
           </ul>
@@ -136,9 +130,9 @@ export default async function CustomersPage() {
               <li className="rounded-lg border border-border p-3" key={entry.id}>
                 <div className="flex justify-between gap-2">
                   <p className="font-medium">{entry.entry_type}</p>
-                  <p>Debit PKR {entry.debit} · Credit PKR {entry.credit}</p>
+                  <p>Debit {formatPKR(entry.debit)} · Credit {formatPKR(entry.credit)}</p>
                 </div>
-                <p className="mt-1 text-sm text-muted">Balance PKR {entry.balance_after} · {entry.reason || "No reason"}</p>
+                <p className="mt-1 text-sm text-muted">Balance {formatPKR(entry.balance_after)} · {entry.reason || "No reason"}</p>
               </li>
             ))}
           </ul>

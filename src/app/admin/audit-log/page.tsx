@@ -1,19 +1,11 @@
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
 
 export default async function AuditLogPage() {
   await connection();
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
   const { data: events } = await supabase
     .from("audit_logs")
     .select("id,action,entity,entity_id,reason,created_at,actor_id")
@@ -23,8 +15,7 @@ export default async function AuditLogPage() {
 
   return (
     <section className="surface min-h-72 p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Audit log</p>
-      <h2 className="mt-2 text-2xl font-bold">Sensitive action history</h2>
+      <h2 className="text-2xl font-bold">Sensitive action history</h2>
       {events?.length ? (
         <ul className="mt-5 grid gap-2">
           {events.map((event) => (

@@ -1,8 +1,38 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
 import { publicEnv } from "@/lib/env";
+import NavLinks from "@/components/nav/nav-links";
+
+const adminGroups = [
+  { title: "Business", links: [
+    { href: "/admin/overview", label: "Overview" },
+    { href: "/admin/sales", label: "Sales" },
+    { href: "/admin/returns", label: "Returns" },
+    { href: "/admin/reports", label: "Reports" },
+  ] },
+  { title: "Stock", links: [
+    { href: "/admin/products", label: "Products" },
+    { href: "/admin/inventory", label: "Inventory" },
+    { href: "/admin/expiry", label: "Expiry" },
+    { href: "/admin/purchases", label: "Purchases" },
+    { href: "/admin/suppliers", label: "Suppliers" },
+    { href: "/admin/transfers", label: "Transfers" },
+  ] },
+  { title: "Customers", links: [
+    { href: "/admin/customers", label: "Customers & Khata" },
+    { href: "/admin/promotions", label: "Promotions" },
+  ] },
+  { title: "Setup", links: [
+    { href: "/admin/branches", label: "Branches" },
+    { href: "/admin/users", label: "Staff & roles" },
+    { href: "/admin/terminals", label: "Terminals" },
+    { href: "/admin/integrations", label: "Integrations" },
+    { href: "/admin/settings", label: "Settings" },
+    { href: "/admin/audit-log", label: "Audit log" },
+  ] },
+];
 
 export default async function AdminLayout({
   children,
@@ -22,21 +52,8 @@ export default async function AdminLayout({
       </main>
     );
   }
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("role")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-
+  const { membership } = await requireMembership();
   if (
-    !membership ||
     !["business_owner", "branch_manager", "accountant"].includes(membership.role)
   ) {
     redirect("/app");
@@ -47,33 +64,13 @@ export default async function AdminLayout({
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
         <header className="flex items-center justify-between border-b border-border pb-4">
           <div>
-            <p className="text-sm font-medium text-muted">Administration</p>
-            <h1 className="text-xl font-bold">Grocery POS</h1>
+            <h1 className="text-xl font-bold">Admin</h1>
           </div>
-          <Link className="button-secondary" href="/app">Open app</Link>
+          <Link className="button-secondary" href="/pos">Open POS</Link>
         </header>
         <section className="grid gap-4 py-6 md:grid-cols-[220px_1fr]">
-          <aside className="surface h-fit p-3" aria-label="Admin navigation">
-            <nav className="grid gap-1 text-sm">
-              <Link className="nav-item" href="/admin/overview">Overview</Link>
-              <Link className="nav-item" href="/admin/users">Users &amp; Roles</Link>
-              <Link className="nav-item" href="/admin/branches">Branches</Link>
-              <Link className="nav-item" href="/admin/products">Products</Link>
-              <Link className="nav-item" href="/admin/inventory">Inventory</Link>
-              <Link className="nav-item" href="/admin/sales">Sales</Link>
-              <Link className="nav-item" href="/admin/customers">Customers &amp; Khata</Link>
-              <Link className="nav-item" href="/admin/suppliers">Suppliers</Link>
-              <Link className="nav-item" href="/admin/purchases">Purchases</Link>
-              <Link className="nav-item" href="/admin/returns">Returns</Link>
-              <Link className="nav-item" href="/admin/reports">Reports</Link>
-              <Link className="nav-item" href="/admin/expiry">Expiry</Link>
-              <Link className="nav-item" href="/admin/transfers">Transfers</Link>
-              <Link className="nav-item" href="/admin/promotions">Promotions</Link>
-              <Link className="nav-item" href="/admin/terminals">Terminals</Link>
-              <Link className="nav-item" href="/admin/integrations">Integrations</Link>
-              <Link className="nav-item" href="/admin/settings">Settings</Link>
-              <Link className="nav-item" href="/admin/audit-log">Audit Log</Link>
-            </nav>
+          <aside className="surface h-fit p-2 md:p-3">
+            <NavLinks label="Admin navigation" groups={adminGroups} />
           </aside>
           <div className="min-w-0">{children}</div>
         </section>

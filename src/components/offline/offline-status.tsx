@@ -81,13 +81,18 @@ export default function OfflineStatus() {
     };
   }, [refresh, syncAll]);
 
+  // Stay out of the way while everything is online and synced.
+  if (online && pending.length === 0) return null;
+
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex max-w-sm flex-wrap items-center gap-2 rounded-xl border border-border bg-white p-2 shadow-lg">
-      <span className={online ? "text-sm font-bold text-success" : "text-sm font-bold text-warning"}>
-        {online ? "Online" : "Offline"}
+    <div className="fixed bottom-4 right-4 z-40 flex max-w-sm flex-wrap items-center gap-2 rounded-xl border border-border bg-white p-2 shadow-lg" role="status">
+      <span className={online ? "px-1 text-sm font-bold text-success" : "px-1 text-sm font-bold text-warning"}>
+        {online ? "Back online" : "Offline: sales are saved on this device"}
       </span>
-      <span className="text-sm text-muted">{pending.length} pending</span>
-      <button className="button-secondary" type="button" onClick={syncAll}>Sync now</button>
+      {pending.length ? <span className="text-sm text-muted">{pending.length} waiting to sync</span> : null}
+      {online && pending.length ? (
+        <button className="button-secondary" type="button" onClick={syncAll}>Sync now</button>
+      ) : null}
       {pending.length ? (
         <button className="button-secondary" type="button" onClick={exportQueue}>Export</button>
       ) : null}

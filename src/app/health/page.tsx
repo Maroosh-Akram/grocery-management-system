@@ -10,8 +10,7 @@ export default function HealthPage() {
   return (
     <main className="min-h-dvh bg-app px-4 py-8">
       <div className="surface mx-auto max-w-xl p-6">
-        <p className="text-sm font-medium text-brand">System status</p>
-        <h1 className="mt-2 text-2xl font-bold">Application health</h1>
+        <h1 className="text-2xl font-bold">Application health</h1>
         <dl className="mt-6 grid gap-3">
           <div className="flex items-center justify-between border-b border-border pb-3">
             <dt className="text-muted">Application</dt>

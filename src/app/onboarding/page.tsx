@@ -4,6 +4,7 @@ import { z } from "zod";
 import Link from "next/link";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import SubmitButton from "@/components/ui/submit-button";
 
 const onboardingSchema = z.object({
   businessName: z.string().trim().min(2).max(120),
@@ -26,7 +27,7 @@ export default async function OnboardingPage({
       <main className="grid min-h-dvh place-items-center bg-app px-4">
         <div className="surface max-w-md p-6" role="alert">
           <p className="text-sm font-medium text-warning">Configuration required</p>
-          <h1 className="mt-2 text-2xl font-bold">Supabase credentials are missing</h1>
+          <h1 className="text-2xl font-bold">Supabase credentials are missing</h1>
           <Link className="button-secondary mt-6" href="/health">Check system health</Link>
         </div>
       </main>
@@ -74,8 +75,7 @@ async function OnboardingForm({
   return (
     <main className="grid min-h-dvh place-items-center bg-app px-4 py-8">
       <form action={action} className="surface w-full max-w-xl p-6">
-        <p className="text-sm font-medium text-brand">Business setup</p>
-        <h1 className="mt-2 text-2xl font-bold">Create your business</h1>
+        <h1 className="text-2xl font-bold">Create your business</h1>
         {params.error ? (
           <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-error" role="alert">
             {params.error === "database"
@@ -91,7 +91,7 @@ async function OnboardingForm({
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="phone" name="phone" inputMode="tel" />
         <label className="mt-4 block text-sm font-medium" htmlFor="address">Address</label>
         <textarea className="mt-2 min-h-24 w-full rounded-lg border border-border px-3 py-2" id="address" name="address" />
-        <button className="button-primary mt-6 w-full" type="submit">Create business</button>
+        <SubmitButton className="button-primary mt-6 w-full" pendingText="Creating…">Create business</SubmitButton>
       </form>
     </main>
   );

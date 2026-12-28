@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import SubmitButton from "@/components/ui/submit-button";
 
 export default async function TransfersPage() {
   await connection();
@@ -10,15 +12,7 @@ export default async function TransfersPage() {
     return <section className="surface p-6">Supabase credentials are missing</section>;
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
   const [{ data: branches }, { data: products }, { data: units }, { data: transfers }] = await Promise.all([
     supabase.from("branches").select("id,name").eq("business_id", membership.business_id).eq("active", true),
     supabase.from("products").select("id,name,sku").eq("business_id", membership.business_id).eq("active", true),
@@ -97,8 +91,7 @@ export default async function TransfersPage() {
 
   return (
     <section className="surface p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Branch transfers</p>
-      <h2 className="mt-2 text-2xl font-bold">Dispatch and receive stock</h2>
+      <h2 className="text-2xl font-bold">Dispatch and receive stock</h2>
       <form action={createTransfer} className="mt-5 max-w-xl">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium">Source branch
@@ -128,7 +121,7 @@ export default async function TransfersPage() {
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="quantity" name="quantity" defaultValue="1" required />
         <label className="mt-4 block text-sm font-medium" htmlFor="reason">Reason</label>
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="reason" name="reason" required />
-        <button className="button-primary mt-6" type="submit">Create transfer</button>
+        <SubmitButton className="button-primary mt-6" pendingText="Creating…">Create transfer</SubmitButton>
       </form>
       <div className="mt-6">
         <h3 className="font-bold">Transfer records</h3>
@@ -141,14 +134,14 @@ export default async function TransfersPage() {
                   <form action={dispatchTransfer} className="mt-3 flex gap-2">
                     <input type="hidden" name="transferId" value={transfer.id} />
                     <input className="min-h-11 flex-1 rounded-lg border border-border px-3" name="reason" placeholder="Dispatch reason" required />
-                    <button className="button-primary" type="submit">Dispatch</button>
+                    <SubmitButton className="button-primary" pendingText="Saving…">Dispatch</SubmitButton>
                   </form>
                 ) : null}
                 {transfer.status === "dispatched" ? (
                   <form action={receiveTransfer} className="mt-3 flex gap-2">
                     <input type="hidden" name="transferId" value={transfer.id} />
                     <input className="min-h-11 flex-1 rounded-lg border border-border px-3" name="reason" placeholder="Receipt reason" required />
-                    <button className="button-primary" type="submit">Receive</button>
+                    <SubmitButton className="button-primary" pendingText="Saving…">Receive</SubmitButton>
                   </form>
                 ) : null}
               </li>

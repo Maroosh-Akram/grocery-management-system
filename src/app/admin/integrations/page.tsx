@@ -1,7 +1,7 @@
 import { connection } from "next/server";
-import { redirect } from "next/navigation";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
 
 export default async function IntegrationsPage() {
   await connection();
@@ -9,15 +9,7 @@ export default async function IntegrationsPage() {
     return <section className="surface p-6">Supabase credentials are missing</section>;
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
   const [{ data: paymentEvents }, { data: taxEvents }] = await Promise.all([
     supabase.from("payment_provider_events").select("id,provider,environment,status,event_key,error_message,attempt_count,created_at").eq("business_id", membership.business_id).order("created_at", { ascending: false }).limit(100),
     supabase.from("tax_provider_events").select("id,provider,environment,status,event_key,error_message,attempt_count,created_at").eq("business_id", membership.business_id).order("created_at", { ascending: false }).limit(100),
@@ -25,18 +17,10 @@ export default async function IntegrationsPage() {
 
   return (
     <section className="surface p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Integrations</p>
-      <h2 className="mt-2 text-2xl font-bold">Payment and tax provider status</h2>
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <article className="rounded-lg border border-border p-4">
-          <p className="font-bold">Payment providers</p>
-          <p className="mt-2 text-sm text-muted">Mock sandbox adapter only. No real settlement or credentials are enabled.</p>
-        </article>
-        <article className="rounded-lg border border-border p-4">
-          <p className="font-bold">Tax providers</p>
-          <p className="mt-2 text-sm text-muted">Mock sandbox adapter only. This does not claim tax certification or compliance.</p>
-        </article>
-      </div>
+      <h2 className="text-2xl font-bold">Integrations</h2>
+      <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm">
+        Payment and tax providers are running in test mode. No real payments are settled and nothing is reported to FBR.
+      </p>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div>
           <h3 className="font-bold">Payment events</h3>

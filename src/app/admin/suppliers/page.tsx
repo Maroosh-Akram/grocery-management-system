@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import SubmitButton from "@/components/ui/submit-button";
 
 export default async function SuppliersPage() {
   await connection();
@@ -10,15 +12,7 @@ export default async function SuppliersPage() {
     return <section className="surface p-6">Supabase credentials are missing</section>;
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
   const { data: suppliers } = await supabase
     .from("suppliers")
     .select("id,name,phone,address,active")
@@ -50,8 +44,7 @@ export default async function SuppliersPage() {
 
   return (
     <section className="surface p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Purchases &amp; Suppliers</p>
-      <h2 className="mt-2 text-2xl font-bold">Supplier directory</h2>
+      <h2 className="text-2xl font-bold">Supplier directory</h2>
       <form action={createSupplier} className="mt-5 max-w-xl rounded-lg border border-border p-4">
         <label className="block text-sm font-medium" htmlFor="name">Supplier name</label>
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="name" name="name" required />
@@ -59,7 +52,7 @@ export default async function SuppliersPage() {
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="phone" name="phone" inputMode="tel" />
         <label className="mt-4 block text-sm font-medium" htmlFor="address">Address</label>
         <textarea className="mt-2 min-h-20 w-full rounded-lg border border-border px-3 py-2" id="address" name="address" />
-        <button className="button-primary mt-4" type="submit">Create supplier</button>
+        <SubmitButton className="button-primary mt-4" pendingText="Creating…">Create supplier</SubmitButton>
       </form>
       <div className="mt-6">
         <h3 className="font-bold">Existing suppliers</h3>

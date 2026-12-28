@@ -1,7 +1,9 @@
 import { connection } from "next/server";
-import { redirect } from "next/navigation";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import { formatPKR } from "@/lib/formatting/currency";
+import SubmitButton from "@/components/ui/submit-button";
 
 export default async function AdminOverviewPage({
   searchParams,
@@ -13,15 +15,7 @@ export default async function AdminOverviewPage({
     return <section className="surface p-6">Supabase credentials are missing</section>;
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
   const params = await searchParams;
   const start = params.start ? new Date(`${params.start}T00:00:00+05:00`).toISOString() : null;
   const end = params.end ? new Date(`${params.end}T23:59:59+05:00`).toISOString() : null;
@@ -35,8 +29,8 @@ export default async function AdminOverviewPage({
 
   return (
     <section className="surface min-h-72 p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Admin overview</p>
-      <h2 className="mt-2 text-2xl font-bold">Business health</h2>
+      <h2 className="text-2xl font-bold">Overview</h2>
+      <p className="mt-1 text-sm text-muted">{params.start || params.end ? `${params.start ?? "…"} to ${params.end ?? "today"}` : "All time"}</p>
       <form className="mt-4 flex flex-wrap gap-3" action="/admin/overview" method="get">
         <label className="text-sm font-medium">Start
           <input className="mt-1 block min-h-11 rounded-lg border border-border px-3" type="date" name="start" defaultValue={params.start ?? ""} />
@@ -44,25 +38,24 @@ export default async function AdminOverviewPage({
         <label className="text-sm font-medium">End
           <input className="mt-1 block min-h-11 rounded-lg border border-border px-3" type="date" name="end" defaultValue={params.end ?? ""} />
         </label>
-        <button className="button-primary mt-auto" type="submit">Apply</button>
+        <SubmitButton className="button-primary mt-auto" pendingText="Loading…">Apply</SubmitButton>
       </form>
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {[
-          ["Sales", `PKR ${value.sales ?? 0}`, "Stored completed sales in the selected UTC range"],
-          ["Cash received", `PKR ${value.cash ?? 0}`, "Recorded cash payment amounts"],
-          ["Digital payments", `PKR ${value.digital ?? 0}`, "Recorded non-cash payment amounts"],
-          ["Outstanding khata", `PKR ${value.khata ?? 0}`, "Sum of customer debit minus credit entries"],
-          ["Gross margin", `PKR ${value.gross_margin ?? 0}`, "Sale line total minus quantity times cost snapshot"],
-          ["Low stock", String(value.low_stock ?? 0), "Products at or below reorder point"],
-          ["Expired quantity", String(value.expired_quantity ?? 0), "Batch quantity with expiry before today"],
-          ["Near-expiry quantity", String(value.near_expiry_quantity ?? 0), "Batch quantity expiring in 30 days"],
-          ["Cash variance", `PKR ${value.cash_variance ?? 0}`, "Counted cash minus expected cash for closed shifts"],
-          ["Pending sync", String(value.pending_sync ?? 0), "Operations not yet confirmed as synced"],
-        ].map(([title, metric, definition]) => (
+          ["Sales", formatPKR(value.sales)],
+          ["Cash received", formatPKR(value.cash)],
+          ["Digital payments", formatPKR(value.digital)],
+          ["Gross margin", formatPKR(value.gross_margin)],
+          ["Khata outstanding", formatPKR(value.khata)],
+          ["Cash variance", formatPKR(value.cash_variance)],
+          ["Low-stock products", String(value.low_stock ?? 0)],
+          ["Expired units", String(value.expired_quantity ?? 0)],
+          ["Expiring in 30 days", String(value.near_expiry_quantity ?? 0)],
+          ["Unsynced operations", String(value.pending_sync ?? 0)],
+        ].map(([title, metric]) => (
           <article className="rounded-lg border border-border p-4" key={title}>
             <p className="text-sm text-muted">{title}</p>
             <p className="mt-1 text-xl font-bold">{metric}</p>
-            <p className="mt-2 text-xs text-muted">{definition}</p>
           </article>
         ))}
       </div>

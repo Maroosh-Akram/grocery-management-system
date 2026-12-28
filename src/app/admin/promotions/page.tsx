@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import SubmitButton from "@/components/ui/submit-button";
 
 export default async function PromotionsPage() {
   await connection();
@@ -10,15 +12,7 @@ export default async function PromotionsPage() {
     return <section className="surface p-6">Supabase credentials are missing</section>;
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
   const [{ data: categories }, { data: promotions }] = await Promise.all([
     supabase.from("categories").select("id,name").eq("business_id", membership.business_id).eq("active", true),
     supabase.from("promotion_rules").select("id,name,rule_type,discount_percent,buy_quantity,get_quantity,active").eq("business_id", membership.business_id).order("name"),
@@ -51,8 +45,7 @@ export default async function PromotionsPage() {
 
   return (
     <section className="surface p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Promotions</p>
-      <h2 className="mt-2 text-2xl font-bold">Deterministic category discounts</h2>
+      <h2 className="text-2xl font-bold">Deterministic category discounts</h2>
       <form action={createPromotion} className="mt-5 max-w-xl">
         <label className="block text-sm font-medium" htmlFor="name">Rule name</label>
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="name" name="name" required />
@@ -63,7 +56,7 @@ export default async function PromotionsPage() {
         </select>
         <label className="mt-4 block text-sm font-medium" htmlFor="discountPercent">Discount percent</label>
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="discountPercent" name="discountPercent" inputMode="decimal" defaultValue="10" required />
-        <button className="button-primary mt-6" type="submit">Create rule</button>
+        <SubmitButton className="button-primary mt-6" pendingText="Creating…">Create rule</SubmitButton>
       </form>
       <div className="mt-6">
         <h3 className="font-bold">Active rules</h3>

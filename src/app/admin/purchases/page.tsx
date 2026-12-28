@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import { formatPKR } from "@/lib/formatting/currency";
+import SubmitButton from "@/components/ui/submit-button";
 
 export default async function PurchasesPage() {
   await connection();
@@ -10,15 +13,7 @@ export default async function PurchasesPage() {
     return <section className="surface p-6">Supabase credentials are missing</section>;
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
   const [{ data: branches }, { data: suppliers }, { data: products }, { data: units }, { data: receipts }] = await Promise.all([
     supabase.from("branches").select("id,name").eq("business_id", membership.business_id).eq("active", true),
     supabase.from("suppliers").select("id,name").eq("business_id", membership.business_id).eq("active", true),
@@ -62,8 +57,7 @@ export default async function PurchasesPage() {
 
   return (
     <section className="surface p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Purchases</p>
-      <h2 className="mt-2 text-2xl font-bold">Goods received</h2>
+      <h2 className="text-2xl font-bold">Goods received</h2>
       <form action={postReceipt} className="mt-5 max-w-xl">
         <label className="block text-sm font-medium" htmlFor="branchId">Branch</label>
         <select className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="branchId" name="branchId" required>
@@ -91,7 +85,7 @@ export default async function PurchasesPage() {
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="unitCost" name="unitCost" inputMode="decimal" defaultValue="0" required />
         <label className="mt-4 block text-sm font-medium" htmlFor="receiptNumber">Supplier receipt number</label>
         <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="receiptNumber" name="receiptNumber" />
-        <button className="button-primary mt-6" type="submit">Post goods receipt</button>
+        <SubmitButton className="button-primary mt-6" pendingText="Saving…">Post goods receipt</SubmitButton>
       </form>
       <div className="mt-6">
         <h3 className="font-bold">Recent receipts</h3>
@@ -99,7 +93,7 @@ export default async function PurchasesPage() {
           <ul className="mt-3 grid gap-2">
             {receipts.map((receipt) => (
               <li className="rounded-lg border border-border p-3" key={receipt.id}>
-                <p className="font-medium">{receipt.receipt_number || "No supplier reference"} · PKR {receipt.subtotal}</p>
+                <p className="font-medium">{receipt.receipt_number || "No supplier reference"} · {formatPKR(receipt.subtotal)}</p>
                 <p className="text-sm text-muted">{receipt.status}</p>
               </li>
             ))}

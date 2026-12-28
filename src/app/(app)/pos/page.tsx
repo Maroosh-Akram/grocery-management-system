@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { publicEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
 import PosCheckout from "@/components/pos/pos-checkout";
 
 const saleSchema = z.object({
@@ -14,21 +15,17 @@ const saleSchema = z.object({
   idempotencyKey: z.string().min(1).max(100),
 });
 
-export default async function PosPage() {
+export default async function PosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; complete?: string }>;
+}) {
   await connection();
   if (!publicEnv.NEXT_PUBLIC_SUPABASE_URL || !publicEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return <section className="surface p-6">Supabase credentials are missing</section>;
   }
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { user, membership } = await requireMembership();
 
   const [{ data: branches }, { data: products }, { data: units }, { data: shift }, { data: prices }] = await Promise.all([
     supabase.from("branches").select("id,name").eq("business_id", membership.business_id).eq("active", true).order("name"),
@@ -83,15 +80,17 @@ export default async function PosPage() {
     ...product,
     selling_price: String(prices?.find((price) => price.product_id === product.id)?.selling_price ?? "0"),
   }));
+  const params = await searchParams;
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <div>
-          <p className="text-sm font-medium text-brand">Point of Sale</p>
-          <h2 className="text-2xl font-bold">Cash register</h2>
-        </div>
-        <a className="button-secondary" href="/shifts">Shifts</a>
-      </div>
+      {params.complete ? (
+        <p className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-success" role="status">Sale completed.</p>
+      ) : null}
+      {params.error ? (
+        <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-error" role="alert">
+          {params.error === "validation" ? "The sale details were invalid. Check the cart and try again." : "The sale could not be saved. Check stock and your shift, then try again."}
+        </p>
+      ) : null}
       {branchId ? (
         <PosCheckout
           products={productsWithPrices}

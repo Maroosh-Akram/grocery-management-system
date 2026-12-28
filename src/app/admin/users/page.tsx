@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireMembership } from "@/lib/auth/session";
+import SubmitButton from "@/components/ui/submit-button";
 
 const roleSchema = z.object({
   userId: z.string().uuid(),
@@ -12,15 +14,7 @@ const roleSchema = z.object({
 export default async function AdminUsersPage() {
   await connection();
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: membership } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  if (!membership) redirect("/onboarding");
+  const { membership } = await requireMembership();
 
   const { data: members } = await supabase
     .from("business_members")
@@ -49,8 +43,7 @@ export default async function AdminUsersPage() {
 
   return (
     <section className="surface min-h-72 p-5 sm:p-6">
-      <p className="text-sm font-medium text-brand">Users &amp; Roles</p>
-      <h2 className="mt-2 text-2xl font-bold">Staff access</h2>
+      <h2 className="text-2xl font-bold">Staff access</h2>
       <div className="mt-5 grid gap-6 lg:grid-cols-2">
         <form action={assignRole} className="rounded-lg border border-border p-4">
           <h3 className="font-bold">Assign role to existing profile</h3>
@@ -66,7 +59,7 @@ export default async function AdminUsersPage() {
           </select>
           <label className="mt-4 block text-sm font-medium" htmlFor="reason">Reason</label>
           <input className="mt-2 min-h-11 w-full rounded-lg border border-border px-3" id="reason" name="reason" required />
-          <button className="button-primary mt-4" type="submit">Assign role</button>
+          <SubmitButton className="button-primary mt-4" pendingText="Saving…">Assign role</SubmitButton>
         </form>
         <div>
           <h3 className="font-bold">Current members</h3>
